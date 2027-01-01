@@ -10,7 +10,14 @@ const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('got
 async function press(page, target, { anySize = false } = {}) {
   const b = typeof target === 'string' ? page.locator(target).first() : target;
   await b.waitFor({ timeout: 5000 });
-  await page.waitForTimeout(650); // let it stop moving
+  await page.waitForTimeout(250);
+  let was = ''; // let it stop moving
+  for (let still = 0, i = 0; still < 3 && i < 60; i++) {
+    const box = JSON.stringify(await b.boundingBox());
+    still = box === was ? still + 1 : 0;
+    was = box;
+    await page.waitForTimeout(80);
+  }
   const r = await b.evaluate((el) => {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const { left, top, width, height } = el.getBoundingClientRect();

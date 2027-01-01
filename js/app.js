@@ -14,6 +14,7 @@ const isDemo = 'demo' in document.documentElement.dataset || new URLSearchParams
 const demo = isDemo ? (await import('./demo.js')).createDemo() : null;
 
 const MAX_ROWS = 100;
+const HOME_AFTER = 5 * 60 * 1000; // away this long counts as opening the app again
 const REFRESH_AFTER = 400; // metres walked before searching again
 
 const state = { pos: null, center: null, places: [], filters: {}, chosen: null, search: 0, drawnAt: null, basic: null, urgent: false };
@@ -25,10 +26,6 @@ const el = (tag, className, text) => {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
-};
-const memory = {
-  get: () => { try { return localStorage.getItem('gotta-go:started'); } catch { return null; } },
-  set: () => { try { localStorage.setItem('gotta-go:started', '1'); } catch { /* private mode */ } },
 };
 
 // The sample neighborhood forgets everything when it closes.
@@ -441,8 +438,8 @@ function onPosition(p) {
   const first = !state.pos;
   state.pos = p;
   if (first) {
-    memory.set();
-    try {
+    if (map) map.move(p);
+    else try {
       map = createMap(p, { geojson: demo?.geojson, onPick: choose });
     } catch (e) {
       console.warn('Map unavailable, showing the list only', e);
@@ -491,8 +488,27 @@ document.fonts?.ready.then(setPeek);
 drawFilters();
 enableDrag();
 
-// After the first visit, skip the welcome: someone is in a hurry.
 // The home screen shortcut (?now) goes straight to directions.
 if (new URLSearchParams(location.search).has('now')) emergency();
-else if (!demo && memory.get()) start();
+
+/** Back to the opening screen, ready to look again from wherever you are now. */
+function goHome() {
+  state.search++; // ignore a search still on its way
+  if (watch !== null) navigator.geolocation?.clearWatch(watch);
+  watch = null;
+  Object.assign(state, { pos: null, places: [], filters: {}, chosen: null, basic: null, urgent: false });
+  drawFilters();
+  setOpen(false);
+  body.dataset.view = 'welcome';
+}
+
+// Phones often keep the app running in the background, so a later "open" is really a return.
+let leftAt = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { leftAt = Date.now(); return; }
+  const away = leftAt === null ? 0 : Date.now() - leftAt;
+  leftAt = null;
+  // Don't interrupt someone following the arrow or filling something in.
+  if (away > HOME_AFTER && !document.querySelector('dialog[open]') && body.dataset.view !== 'placing') goHome();
+});
 if (!demo && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

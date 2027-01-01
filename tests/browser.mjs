@@ -76,6 +76,7 @@ const checks = {
     const spot = await page.evaluate(() => JSON.parse(localStorage.getItem('gotta-go:places')).find((e) => e.place.mine).place);
     assert.ok(Math.abs(spot.lat - 40) < 0.0001 && Math.abs(spot.lon + 74) < 0.0001, `pin landed at ${spot.lat}, ${spot.lon}`);
     await page.reload();
+    await page.click('#start');
     await page.waitForSelector('.card');
     const list = await page.textContent('#list');
     assert.match(list, /My gym/);
@@ -83,6 +84,31 @@ const checks = {
     await page.evaluate(() => document.querySelector('#filters button').click());
     assert.equal(await page.locator('.row').count(), 1);
     assert.equal(await page.textContent('.card h2'), 'Public restroom');
+    assert.deepEqual(errors, []);
+  },
+  async 'every open starts at the home screen, but a quick switch does not'() {
+    const { ctx, page, errors } = await open();
+    const away = (minutes) => page.evaluate((m) => {
+      const now = Date.now;
+      const show = (v) => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+      show('hidden');
+      Date.now = () => now() + m * 60000;
+      show('visible');
+      Date.now = now;
+      return document.body.dataset.view;
+    }, minutes);
+    await page.click('#start');
+    await page.waitForSelector('.card');
+    assert.equal(await away(1), 'results');
+    assert.equal(await away(6), 'welcome');
+    await ctx.setGeolocation({ latitude: 40.005, longitude: -74 });
+    await page.click('#start');
+    await page.waitForFunction(() => document.querySelector('.card h2')?.textContent === 'Far One'); // searched from the new spot
+    await page.click('text=Take me there');
+    assert.equal(await away(30), 'results', 'directions keep going');
+    assert.equal(await page.evaluate(() => document.querySelector('#guide').open), true);
+    await page.reload();
+    assert.equal(await page.evaluate(() => document.body.dataset.view), 'welcome');
     assert.deepEqual(errors, []);
   },
   async 'emergency goes straight to directions, and can skip to the next'() {
@@ -96,13 +122,14 @@ const checks = {
     await page.waitForSelector('#guide[open]');
     assert.deepEqual(errors, []);
   },
-  async 'opens from the phone with no connection, and skips the welcome'() {
+  async 'opens from the phone with no connection'() {
     const { ctx, page } = await open({ sw: 'allow' });
     await page.click('#start');
     await page.waitForSelector('.card');
     await page.evaluate(() => navigator.serviceWorker.ready);
     await ctx.setOffline(true);
     await page.reload();
+    await page.click('#start');
     await page.waitForFunction(() => document.body.dataset.view === 'results' || document.body.dataset.view === 'error');
   },
 };

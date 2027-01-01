@@ -43,7 +43,11 @@ function buildStyle(c, geojson) {
   };
 }
 
-const SHARED = { department_store: 'mall', wholesale: 'supermarket', doityourself: 'tool', theatre: 'cinema', rest_area: 'other', services: 'fuel' };
+const SHARED = { department_store: 'mall', wholesale: 'supermarket', doityourself: 'tool', theatre: 'cinema', rest_area: 'other', services: 'fuel',
+  convenience: 'supermarket', bakery: 'cafe', ice_cream: 'fast_food', nightclub: 'bar', food_court: 'restaurant', marketplace: 'mall',
+  hardware: 'tool', garden_centre: 'mall', townhall: 'museum', courthouse: 'museum', community_centre: 'museum', arts_centre: 'cinema',
+  college: 'library', university: 'library', sports_centre: 'other', stadium: 'other', bowling_alley: 'other', bus_station: 'other', station: 'other',
+  motel: 'hotel', camp_site: 'other', zoo: 'cinema', aquarium: 'cinema', theme_park: 'cinema' };
 
 export const icon = (id) => {
   const NS = 'http://www.w3.org/2000/svg';

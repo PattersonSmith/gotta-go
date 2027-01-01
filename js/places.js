@@ -30,8 +30,32 @@ const LIKELY = {
   museum: ['tourism', 'Museum', TICKET],
   rest_area: ['highway', 'Rest area', null],
   services: ['highway', 'Highway services', null],
+  convenience: ['shop', 'Convenience store', BUY],
+  bakery: ['shop', 'Bakery', BUY],
+  ice_cream: ['amenity', 'Ice cream shop', BUY],
+  nightclub: ['amenity', 'Nightclub', BUY],
+  food_court: ['amenity', 'Food court', null],
+  marketplace: ['amenity', 'Market', null],
+  hardware: ['shop', 'Hardware store', null],
+  garden_centre: ['shop', 'Garden center', null],
+  townhall: ['amenity', 'Town hall', null],
+  courthouse: ['amenity', 'Courthouse', null],
+  community_centre: ['amenity', 'Community center', null],
+  arts_centre: ['amenity', 'Arts center', null],
+  college: ['amenity', 'College', 'May be for students only'],
+  university: ['amenity', 'University', 'May be for students only'],
+  sports_centre: ['leisure', 'Sports center', 'May be for members only'],
+  stadium: ['leisure', 'Stadium', TICKET],
+  bowling_alley: ['leisure', 'Bowling alley', BUY],
+  bus_station: ['amenity', 'Bus station', TICKET],
+  station: ['railway', 'Train station', TICKET],
+  motel: ['tourism', 'Motel', 'Ask at the front desk'],
+  camp_site: ['tourism', 'Campground', 'May be for campers only'],
+  zoo: ['tourism', 'Zoo', TICKET],
+  aquarium: ['tourism', 'Aquarium', TICKET],
+  theme_park: ['tourism', 'Theme park', TICKET],
 };
-const KEYS = ['amenity', 'shop', 'tourism', 'highway'];
+const KEYS = ['amenity', 'shop', 'tourism', 'highway', 'leisure', 'railway'];
 
 export const FILTERS = [
   { id: 'favorite', label: 'Favorites' },
