@@ -48,7 +48,7 @@ const checks = {
     await page.click('#start');
     await page.waitForSelector('.card');
     assert.equal(await page.textContent('.card h2'), 'Public restroom');
-    assert.match(sent[0], /40\.000,-74\.000/);
+    assert.match(sent[0], /amenity=toilets\]\(39\.9730,-74\.0352,40\.0270,-73\.9648\)/);
     assert.equal(await page.locator('.row').count(), 5);
     assert.equal(await page.locator('.row img').count(), 0, 'names from the map must not become markup');
 
@@ -90,6 +90,49 @@ const checks = {
     const { page } = await open({ reply: (r) => r.fulfill({ json: { elements: [] }, headers: { 'access-control-allow-origin': '*' } }) });
     await page.click('#start');
     await page.waitForSelector('text=No bathrooms on the map here');
+  },
+  async 'favorites, notes, hiding and added places are remembered'() {
+    const { page, errors } = await open();
+    await page.click('#start');
+    await page.click('.tools button:nth-child(1)');
+    await page.click('.tools button:nth-child(2)');
+    await page.fill('#ask-note', 'Code <b>1234</b>');
+    await page.click('#ask .go');
+    await page.waitForFunction(() => document.querySelector('#hero .mine')?.textContent === 'Code <b>1234</b>');
+    await page.click('.tools button:nth-child(3)');
+    await page.waitForSelector('text=Only you can see it');
+    await page.click('.stars button:nth-child(2)');
+    await page.waitForSelector('text=You rated it 2 of 5 clean');
+    await page.evaluate(() => document.querySelectorAll('.row')[1].click());
+    await page.click('.tools button:nth-child(4)');
+    await page.waitForFunction(() => document.querySelectorAll('.row').length === 4);
+    await page.click('#add');
+    await page.click('text=This is the spot');
+    await page.fill('#ask-name', 'My gym');
+    await page.click('#ask .go');
+    await page.waitForFunction(() => document.querySelector('.card h2')?.textContent === 'My gym');
+    const spot = await page.evaluate(() => JSON.parse(localStorage.getItem('gotta-go:places')).find((e) => e.place.mine).place);
+    assert.ok(Math.abs(spot.lat - 40) < 0.0001 && Math.abs(spot.lon + 74) < 0.0001, `pin landed at ${spot.lat}, ${spot.lon}`);
+    await page.reload();
+    await page.waitForSelector('.card');
+    const list = await page.textContent('#list');
+    assert.match(list, /My gym/);
+    assert.match(list, /Show 1 hidden/);
+    await page.evaluate(() => document.querySelector('#filters button').click());
+    assert.equal(await page.locator('.row').count(), 1);
+    assert.equal(await page.textContent('.card h2'), 'Public restroom');
+    assert.deepEqual(errors, []);
+  },
+  async 'emergency goes straight to directions, and can skip to the next'() {
+    const { page, errors } = await open();
+    await page.click('#start-now');
+    await page.waitForSelector('#guide[open]');
+    assert.equal(await page.textContent('#guide-name'), 'Public restroom');
+    await page.click('#guide-next');
+    assert.match(await page.textContent('#guide-name'), /img/);
+    await page.goto(url() + '?now');
+    await page.waitForSelector('#guide[open]');
+    assert.deepEqual(errors, []);
   },
   async 'opens from the phone with no connection, and skips the welcome'() {
     const { ctx, page } = await open({ sw: 'allow' });

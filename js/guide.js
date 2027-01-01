@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
 
 /** The full-screen "follow the arrow" view. */
-export function createGuide({ imperial, demo, onClose }) {
+export function createGuide({ imperial, demo, onClose, onNext }) {
   const dialog = $('guide');
   let target = null;
   let pos = null;
@@ -14,6 +14,7 @@ export function createGuide({ imperial, demo, onClose }) {
   let angle = 0;
   let shown = 0;
   let speed = 0;
+  let allowed = false; // the phone let us read its compass
   let farthest = 0;
   let lock = null;
 
@@ -27,6 +28,8 @@ export function createGuide({ imperial, demo, onClose }) {
     draw();
   }
 
+  const needsTap = () => typeof window.DeviceOrientationEvent?.requestPermission === 'function' && !compass;
+
   async function startCompass() {
     try {
       // iPhones only show this prompt straight after a tap.
@@ -34,6 +37,7 @@ export function createGuide({ imperial, demo, onClose }) {
           (await window.DeviceOrientationEvent.requestPermission()) !== 'granted') return;
     } catch { return; }
     if (!target) return;
+    allowed = true;
     addEventListener('deviceorientationabsolute', onOrientation);
     addEventListener('deviceorientation', onOrientation);
   }
@@ -53,6 +57,7 @@ export function createGuide({ imperial, demo, onClose }) {
   // The arrow swings to its angle like a compass needle, however often readings arrive.
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let last = 0;
+  let frame = 0;
   function swing(now) {
     if (!target) return;
     const dt = Math.min((now - last) / 1000, 0.03);
@@ -63,7 +68,7 @@ export function createGuide({ imperial, demo, onClose }) {
       shown += speed * dt;
     }
     $('arrow').style.transform = `rotate(${shown.toFixed(2)}deg)`;
-    requestAnimationFrame(swing);
+    frame = requestAnimationFrame(swing);
   }
 
   function draw() {
@@ -78,7 +83,7 @@ export function createGuide({ imperial, demo, onClose }) {
     $('trail').style.setProperty('--p', (1 - meters / farthest).toFixed(3));
 
     let hint;
-    if (heading === null) hint = `Head ${compassWord(to)}. The arrow is right when you face north.`;
+    if (heading === null) hint = `Head ${compassWord(to)}. ${needsTap() && !allowed && !demo ? 'Tap the arrow to turn on the compass.' : 'The arrow is right when you face north.'}`;
     else {
       const off = turn(heading, to);
       hint = Math.abs(off) < 25 ? 'Straight ahead' : Math.abs(off) > 140 ? 'Turn around' : off > 0 ? 'Turn right' : 'Turn left';
@@ -99,12 +104,16 @@ export function createGuide({ imperial, demo, onClose }) {
     release();
     $('guiding').hidden = true;
     $('arrived').hidden = false;
-    $('arrived-text').textContent = place.buy
-      ? `${place.name} should be right here. You may need to buy something, or just ask.`
-      : `${place.name} should be right here.`;
+    $('arrived-text').textContent = `${place.name} should be right here.${place.terms ? ` ${place.terms}.` : ''}`;
+    showMine('arrived-mine', place);
     $('done').focus();
     navigator.vibrate?.([60, 60, 120]);
     confetti($('confetti'));
+  }
+
+  function showMine(id, place) {
+    $(id).textContent = place.myNote ? `Your note: ${place.myNote}` : '';
+    $(id).hidden = !place.myNote;
   }
 
   const link = (text, href) => {
@@ -113,12 +122,20 @@ export function createGuide({ imperial, demo, onClose }) {
     return a;
   };
 
+  $('dial').addEventListener('click', () => { if (target && !demo && needsTap()) startCompass().then(draw); });
+  $('guide-next').addEventListener('click', () => onNext(target));
   $('guide-close').addEventListener('click', () => dialog.close());
   $('done').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { release(); onClose(); });
 
   return {
-    start(place, from) {
+    /** iPhones need a tap to allow the compass, so ask now if results aren't in yet. */
+    prepare() { window.DeviceOrientationEvent?.requestPermission?.().catch(() => {}); },
+    start(place, from, { emergency = false, hasNext = false } = {}) {
+      demo?.stop();
+      dialog.classList.toggle('urgent', emergency);
+      $('guide-next').hidden = !hasNext;
+      showMine('guide-mine', place);
       target = place;
       pos = from;
       heading = null;
@@ -127,7 +144,7 @@ export function createGuide({ imperial, demo, onClose }) {
       $('guiding').hidden = false;
       $('arrived').hidden = true;
       $('guide-name').textContent = place.name;
-      $('guide-note').textContent = place.buy ? 'May need to buy something' : 'Straight-line direction';
+      $('guide-note').textContent = place.terms ?? 'Straight-line direction';
       const at = `${place.lat},${place.lon}`;
       if (demo) {
         const p = document.createElement('p');
@@ -138,11 +155,13 @@ export function createGuide({ imperial, demo, onClose }) {
           ...(isApple ? [link('Apple Maps', `https://maps.apple.com/?daddr=${at}&dirflg=w`)] : []),
           link('Google Maps', `https://www.google.com/maps/dir/?api=1&destination=${at}&travelmode=walking`));
       }
-      dialog.showModal();
+      const running = dialog.open;
+      if (!running) dialog.showModal();
       if (demo) demo.walk(place, (h) => { heading = h; }, bearing(from, place));
       else { startCompass(); keepAwake(); }
       draw();
-      requestAnimationFrame(swing);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(swing);
     },
     move(p) {
       pos = p;

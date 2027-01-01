@@ -61,15 +61,33 @@ const SPOTS = [
   [560, 60, { amenity: 'cafe', name: 'The Daily Crumb' }],
 ];
 
+/** Pretend shared ratings, kept only while the page is open. */
+function sampleRatings() {
+  const known = new Map([['node/0', [23, 5]], ['node/1', [9, 2]], ['node/2', [7, 3]], ['node/5', [4, 3]]]);
+  const mine = new Map();
+  return {
+    enabled: true,
+    shareable: (id) => id.startsWith('node/'),
+    load: async () => true,
+    get: (id) => { const v = known.get(id); return v ? { average: v[0] / v[1], count: v[1] } : null; },
+    async rate(id, stars) {
+      const [total, count] = known.get(id) ?? [0, 0];
+      known.set(id, [total - (mine.get(id) ?? 0) + stars, count + (mine.has(id) ? 0 : 1)]);
+      mine.set(id, stars);
+    },
+  };
+}
+
 export function createDemo() {
   const elements = SPOTS.map(([x, y, tags], id) => ({ type: 'node', id, lon: at(x, y)[0], lat: at(x, y)[1], tags }));
   let pos = { ...HOME, accuracy: 5 };
   let timer;
   return {
     geojson: neighborhood(),
+    ratings: sampleRatings(),
     async fetchPlaces() {
       await new Promise((r) => setTimeout(r, 1800));
-      return parsePlaces({ elements });
+      return { places: parsePlaces({ elements }), detailed: true };
     },
     locate(onPosition) {
       setTimeout(() => onPosition(pos), 500);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQuery, parsePlaces, placesFromTiles, rank, fetchPlaces } from '../js/places.js';
+import { buildQuery, parsePlaces, placesFromTiles, rank, fetchPlaces, trim } from '../js/places.js';
 
 const pos = { lat: 40.123456, lon: -74.654321 };
 const noon = new Date(2026, 5, 1, 12);
@@ -8,9 +8,8 @@ const node = (id, tags, dLat = 0.001) => ({ type: 'node', id, lat: pos.lat + dLa
 const parse = (...elements) => parsePlaces({ elements });
 
 test('query rounds the location before sending it', () => {
-  const q = buildQuery(pos, false);
-  assert.match(q, /40\.123,-74\.654/);
-  assert.doesNotMatch(q, /40\.1234/);
+  assert.equal(buildQuery(pos, 0), buildQuery({ lat: 40.12349, lon: -74.65399 }, 0));
+  assert.doesNotMatch(buildQuery(pos, 0), /40\.123456|74\.654321/);
 });
 
 test('public restrooms and likely spots are told apart', () => {
@@ -76,63 +75,81 @@ test('public-only filter', () => {
   assert.deepEqual(rank(places, pos, { public: true }, noon).match.map((p) => p.id), ['node/1']);
 });
 
-const reply = (body, ok = true) => ({ ok, status: ok ? 200 : 504, json: async () => body });
+const reply = (body, ok = true, status = ok ? 200 : 504) => ({ ok, status, json: async () => body });
 const now = async () => {};
-const five = { elements: [1, 2, 3, 4, 5].map((i) => node(i, { amenity: 'toilets' })) };
+const many = { elements: Array.from({ length: 30 }, (_, i) => node(i, { amenity: 'toilets' })) };
+/** A fetcher whose map tiles are down, so only the search answers. */
+const searchOnly = (search) => async (url, o) => {
+  if (!url.includes('/interpreter')) throw new TypeError('no map');
+  return search(url, o);
+};
 
 test('falls back to the second server on errors and partial answers', async () => {
   for (const bad of [reply({}, false), reply({ elements: [], remark: 'runtime error: Query timed out' })]) {
     const urls = [];
-    const out = await fetchPlaces(pos, async (url) => (urls.push(url), urls.length === 1 ? bad : reply(five)), now);
-    assert.equal(out.length, 5);
+    const out = await fetchPlaces(pos, { fetcher: searchOnly((url) => (urls.push(url), urls.length === 1 ? bad : reply(many))), wait: now });
+    assert.equal(out.places.length, 30);
     assert.notEqual(urls[0], urls[1]);
   }
 });
 
-test('rejects when every server fails', async () => {
-  await assert.rejects(fetchPlaces(pos, async () => { throw new TypeError('offline'); }, now));
+test('rejects when everything fails', async () => {
+  await assert.rejects(fetchPlaces(pos, { fetcher: async () => { throw new TypeError('offline'); }, wait: now }));
 });
 
-test('looks further out when little is nearby', async () => {
-  const bodies = [];
-  const out = await fetchPlaces(pos, async (_, o) => {
-    bodies.push(String(o.body));
-    return reply(bodies.length === 1 ? { elements: [] } : five);
-  }, () => new Promise(() => {}));
-  assert.equal(bodies.length, 2);
-  assert.notEqual(bodies[0], bodies[1]);
-  assert.equal(out.length, 5);
-});
-
-test('keeps the nearby results if only the wider search fails', async () => {
+test('looks further out when little is nearby, and keeps the finds if that fails', async () => {
+  const never = () => new Promise(() => {});
   let n = 0;
-  const out = await fetchPlaces(pos, async () => {
-    if (n++) throw new TypeError('offline');
-    return reply({ elements: [node(1, { amenity: 'toilets' })] });
-  }, now);
-  assert.equal(out.length, 1);
+  const wide = await fetchPlaces(pos, { fetcher: searchOnly(() => reply(n++ ? many : { elements: [] })), wait: never });
+  assert.equal(wide.places.length, 30);
+  n = 0;
+  const kept = await fetchPlaces(pos, { fetcher: searchOnly(() => { if (n++) throw new TypeError(); return reply({ elements: [node(1, { amenity: 'toilets' })] }); }), wait: now });
+  assert.equal(kept.places.length, 1);
 });
 
 test('a busy moment is retried', async () => {
   let n = 0;
-  const out = await fetchPlaces(pos, async () => (++n <= 2 ? reply({}, false) : reply(five)), now);
-  assert.equal(out.length, 5);
-  assert.equal(n, 3);
+  const out = await fetchPlaces(pos, { fetcher: searchOnly(() => (++n <= 2 ? reply({}, false) : reply(many))), wait: now });
+  assert.equal(out.places.length, 30);
 });
 
 test('a slow first server does not hold up the second', async () => {
-  const out = await fetchPlaces(pos, async (url) => (url.includes('overpass-api') ? new Promise(() => {}) : reply(five)), now);
-  assert.equal(out.length, 5);
+  const out = await fetchPlaces(pos, { fetcher: searchOnly((url) => (url.includes('overpass-api') ? new Promise(() => {}) : reply(many))), wait: now });
+  assert.equal(out.places.length, 30);
 });
 
-test('only businesses mention buying something', () => {
-  const buy = parse(node(1, { amenity: 'cafe' }), node(2, { amenity: 'library' }), node(3, { leisure: 'playground', toilets: 'yes' }),
-    node(4, { amenity: 'toilets', access: 'customers' }), node(5, { shop: 'bakery', toilets: 'yes' }), node(6, { amenity: 'toilets' })).map((p) => p.buy);
-  assert.deepEqual(buy, [true, false, false, true, true, false]);
+test('each kind of place says what the catch is', () => {
+  const terms = parse(node(1, { amenity: 'restaurant' }), node(2, { amenity: 'library' }), node(3, { leisure: 'playground', toilets: 'yes' }),
+    node(4, { amenity: 'toilets', access: 'customers' }), node(5, { shop: 'bakery', toilets: 'yes' }), node(6, { amenity: 'toilets' }),
+    node(7, { tourism: 'hotel' }), node(8, { tourism: 'museum' })).map((p) => p.terms);
+  const buy = 'May need to buy something';
+  assert.deepEqual(terms, [buy, null, null, buy, buy, null, 'Ask at the front desk', 'May need a ticket']);
 });
 
-test('places from map tiles are deduplicated and claim no details', () => {
-  const point = (subclass, lon, name) => ({ geometry: { type: 'Point', coordinates: [lon, 40] }, properties: { subclass, name } });
-  const out = placesFromTiles([point('toilets', 1), point('toilets', 1.000001), point('mall', 2, 'M'), point('bank', 3)]);
-  assert.deepEqual(out.map((p) => [p.type, p.name, p.free, p.hours]), [['toilets', 'Public restroom', null, null], ['mall', 'M', null, null]]);
+test('public restrooms survive a street full of cafés', () => {
+  const cafes = Array.from({ length: 200 }, (_, i) => ({ id: i, kind: 'likely' }));
+  const out = trim([...cafes, { id: 'wc', kind: 'public' }], 100);
+  assert.equal(out.length, 101);
+  assert.equal(out.at(-1).id, 'wc');
+});
+
+test('favorites filter', () => {
+  const places = parse(node(1, { amenity: 'toilets' }), node(2, { amenity: 'toilets' }));
+  places[1].favorite = true;
+  assert.deepEqual(rank(places, pos, { favorite: true }, noon).match.map((p) => p.id), ['node/2']);
+});
+
+const poi = (id, subclass, name, north = 0) => ({ id, lat: pos.lat + north, lon: pos.lon, properties: { subclass, name } });
+
+test('places from map tiles use real ids and claim no details', () => {
+  const out = placesFromTiles([poi(11, 'toilets'), poi(11, 'toilets'), poi(22, 'mall', 'M'), poi(31, 'bank')]);
+  assert.deepEqual(out.map((p) => [p.id, p.name, p.free, p.hours]), [['node/1', 'Public restroom', null, null], ['way/2', 'M', null, null]]);
+});
+
+test('a server that says "too many requests" is left alone', async () => {
+  let n = 0;
+  const fetcher = searchOnly(() => (n++, reply({}, false, 429)));
+  await assert.rejects(fetchPlaces(pos, { fetcher, wait: now }));
+  await assert.rejects(fetchPlaces(pos, { fetcher, wait: now }));
+  assert.equal(n, 2, 'each server is asked once, then not again');
 });

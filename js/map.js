@@ -43,11 +43,13 @@ function buildStyle(c, geojson) {
   };
 }
 
+const SHARED = { department_store: 'mall', wholesale: 'supermarket', doityourself: 'tool', theatre: 'cinema', rest_area: 'other', services: 'fuel' };
+
 export const icon = (id) => {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   const use = document.createElementNS(NS, 'use');
-  use.setAttribute('href', `#i-${id === 'department_store' ? 'mall' : id}`);
+  use.setAttribute('href', `#i-${SHARED[id] ?? id}`);
   svg.append(use);
   svg.setAttribute('aria-hidden', 'true');
   return svg;
@@ -89,7 +91,8 @@ export function createMap(pos, { geojson, onPick }) {
 
   const pins = new Map();
   return {
-    features: () => { try { return map.querySourceFeatures('base', { sourceLayer: 'poi' }); } catch { return []; } },
+    /** The location under a point on the screen. */
+    under: (x, y) => { const { lng, lat } = map.unproject([x, y]); return { lat, lon: lng }; },
     move: (p) => me.setLngLat([p.lon, p.lat]),
     recenter: (p) => map.easeTo({ center: [p.lon, p.lat], zoom: 16, padding: center(), duration }),
     /** Bring you and the given places into view. */
@@ -117,6 +120,7 @@ export function createMap(pos, { geojson, onPick }) {
           el.setAttribute('aria-label', p.name);
           pins.set(p.id, el);
         }
+        el.classList.toggle('favorite', Boolean(p.favorite));
         el.classList.toggle('closed', p.open === false);
         el.classList.toggle('chosen', p.id === chosenId);
       });
