@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildQuery, parsePlaces, rank, fetchPlaces } from '../js/places.js';
+import { buildQuery, parsePlaces, placesFromTiles, rank, fetchPlaces } from '../js/places.js';
 
 const pos = { lat: 40.123456, lon: -74.654321 };
 const noon = new Date(2026, 5, 1, 12);
@@ -77,19 +77,20 @@ test('public-only filter', () => {
 });
 
 const reply = (body, ok = true) => ({ ok, status: ok ? 200 : 504, json: async () => body });
+const now = async () => {};
 const five = { elements: [1, 2, 3, 4, 5].map((i) => node(i, { amenity: 'toilets' })) };
 
 test('falls back to the second server on errors and partial answers', async () => {
   for (const bad of [reply({}, false), reply({ elements: [], remark: 'runtime error: Query timed out' })]) {
     const urls = [];
-    const out = await fetchPlaces(pos, async (url) => (urls.push(url), urls.length === 1 ? bad : reply(five)));
+    const out = await fetchPlaces(pos, async (url) => (urls.push(url), urls.length === 1 ? bad : reply(five)), now);
     assert.equal(out.length, 5);
     assert.notEqual(urls[0], urls[1]);
   }
 });
 
 test('rejects when every server fails', async () => {
-  await assert.rejects(fetchPlaces(pos, async () => { throw new TypeError('offline'); }));
+  await assert.rejects(fetchPlaces(pos, async () => { throw new TypeError('offline'); }, now));
 });
 
 test('looks further out when little is nearby', async () => {
@@ -97,7 +98,7 @@ test('looks further out when little is nearby', async () => {
   const out = await fetchPlaces(pos, async (_, o) => {
     bodies.push(String(o.body));
     return reply(bodies.length === 1 ? { elements: [] } : five);
-  });
+  }, () => new Promise(() => {}));
   assert.equal(bodies.length, 2);
   assert.notEqual(bodies[0], bodies[1]);
   assert.equal(out.length, 5);
@@ -108,6 +109,30 @@ test('keeps the nearby results if only the wider search fails', async () => {
   const out = await fetchPlaces(pos, async () => {
     if (n++) throw new TypeError('offline');
     return reply({ elements: [node(1, { amenity: 'toilets' })] });
-  });
+  }, now);
   assert.equal(out.length, 1);
+});
+
+test('a busy moment is retried', async () => {
+  let n = 0;
+  const out = await fetchPlaces(pos, async () => (++n <= 2 ? reply({}, false) : reply(five)), now);
+  assert.equal(out.length, 5);
+  assert.equal(n, 3);
+});
+
+test('a slow first server does not hold up the second', async () => {
+  const out = await fetchPlaces(pos, async (url) => (url.includes('overpass-api') ? new Promise(() => {}) : reply(five)), now);
+  assert.equal(out.length, 5);
+});
+
+test('only businesses mention buying something', () => {
+  const buy = parse(node(1, { amenity: 'cafe' }), node(2, { amenity: 'library' }), node(3, { leisure: 'playground', toilets: 'yes' }),
+    node(4, { amenity: 'toilets', access: 'customers' }), node(5, { shop: 'bakery', toilets: 'yes' }), node(6, { amenity: 'toilets' })).map((p) => p.buy);
+  assert.deepEqual(buy, [true, false, false, true, true, false]);
+});
+
+test('places from map tiles are deduplicated and claim no details', () => {
+  const point = (subclass, lon, name) => ({ geometry: { type: 'Point', coordinates: [lon, 40] }, properties: { subclass, name } });
+  const out = placesFromTiles([point('toilets', 1), point('toilets', 1.000001), point('mall', 2, 'M'), point('bank', 3)]);
+  assert.deepEqual(out.map((p) => [p.type, p.name, p.free, p.hours]), [['toilets', 'Public restroom', null, null], ['mall', 'M', null, null]]);
 });

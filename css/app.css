@@ -145,6 +145,8 @@ body[data-open] #list { overflow-y: auto; overscroll-behavior: contain; touch-ac
 .row b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row small { display: block; font-size: 15px; color: var(--soft); }
 .row .far { text-align: right; font-weight: 600; white-space: nowrap; }
+.basic { margin: 0 4px 4px; color: var(--soft); font-size: 15px; }
+.basic button { min-height: 44px; padding: 0 4px; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .credit { padding: 18px 4px 0; font-size: 14px; color: var(--soft); }
 
 /* Guide */

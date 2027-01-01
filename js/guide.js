@@ -99,9 +99,9 @@ export function createGuide({ imperial, demo, onClose }) {
     release();
     $('guiding').hidden = true;
     $('arrived').hidden = false;
-    $('arrived-text').textContent = place.kind === 'public'
-      ? `${place.name} should be right here.`
-      : `${place.name} should be right here. You may need to buy something, or just ask.`;
+    $('arrived-text').textContent = place.buy
+      ? `${place.name} should be right here. You may need to buy something, or just ask.`
+      : `${place.name} should be right here.`;
     $('done').focus();
     navigator.vibrate?.([60, 60, 120]);
     confetti($('confetti'));
@@ -127,7 +127,7 @@ export function createGuide({ imperial, demo, onClose }) {
       $('guiding').hidden = false;
       $('arrived').hidden = true;
       $('guide-name').textContent = place.name;
-      $('guide-note').textContent = place.kind === 'public' ? 'Straight-line direction' : 'May need to buy something';
+      $('guide-note').textContent = place.buy ? 'May need to buy something' : 'Straight-line direction';
       const at = `${place.lat},${place.lon}`;
       if (demo) {
         const p = document.createElement('p');

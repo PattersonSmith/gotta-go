@@ -1,5 +1,5 @@
 import { distance, formatDistance, walkMinutes } from './geo.js';
-import { fetchPlaces, FILTERS, rank } from './places.js';
+import { fetchPlaces, FILTERS, placesFromTiles, rank } from './places.js';
 import { createMap, icon } from './map.js';
 import { createGuide } from './guide.js';
 
@@ -10,9 +10,10 @@ const isDemo = 'demo' in document.documentElement.dataset || new URLSearchParams
 const demo = isDemo ? (await import('./demo.js')).createDemo() : null;
 
 const MAX_ROWS = 80;
+const QUICK_AFTER = 2500; // ms before showing what the map already knows
 const REFRESH_AFTER = 400; // metres walked before searching again
 
-const state = { pos: null, center: null, places: [], filters: {}, chosen: null, search: 0, drawnAt: null };
+const state = { pos: null, center: null, places: [], filters: {}, chosen: null, search: 0, drawnAt: null, basic: null };
 let map = null;
 let watch = null;
 
@@ -123,13 +124,13 @@ function facts(p) {
   add(p.wheelchair, 'Wheelchair accessible', 'Not wheelchair accessible', 'wheelchair access');
   if (p.changing) list.push(['Baby changing', '']);
   // Price of a café's restroom is covered by "may need to buy something".
-  const shown = p.kind === 'likely' ? missing.filter((m) => m !== 'price') : missing;
+  const shown = p.buy ? missing.filter((m) => m !== 'price') : missing;
   if (shown.length) list.push([`Not listed: ${shown.join(', ')}`, 'unknown']);
   return list;
 }
 
 const kindText = (p) =>
-  p.kind === 'public' ? p.label : `${p.label}. May need to buy something`;
+  p.buy ? `${p.label}. May need to buy something` : p.label;
 
 function heroCard(p, isNearest) {
   const card = el('div', 'card');
@@ -207,6 +208,16 @@ function render(force) {
     if (unsure.length) {
       nodes.push(el('h3', '', 'Not confirmed'), el('p', '', "These might fit your filters, but the map doesn't say."), ...unsure.slice(0, MAX_ROWS).map(row));
     }
+    if (state.basic) {
+      const note = el('p', 'basic');
+      if (state.basic === 'waiting') note.textContent = 'Still checking hours and prices…';
+      else {
+        const again = el('button', '', 'Try again');
+        again.addEventListener('click', () => { state.basic = 'waiting'; render(true); search(true); });
+        note.append("Couldn't check hours, prices or access. ", again);
+      }
+      nodes.unshift(note);
+    }
     list.replaceChildren(...nodes, credit());
   }
   map?.show([...match.slice(0, MAX_ROWS), ...unsure.slice(0, MAX_ROWS)], chosen?.id);
@@ -238,6 +249,18 @@ function drawFilters() {
 
 // --- Finding you and searching ---
 
+/** Show what the map tiles already contain. Returns false if they hold nothing useful yet. */
+function showBasic(status) {
+  const places = placesFromTiles(map?.features() ?? []);
+  if (!places.length) return false;
+  state.places = places;
+  state.basic = status;
+  body.dataset.view = 'results';
+  render(true);
+  map?.frame(state.pos, current().match.slice(0, 3));
+  return true;
+}
+
 async function search(quiet) {
   const id = ++state.search;
   const from = state.pos;
@@ -246,14 +269,29 @@ async function search(quiet) {
     body.dataset.view = 'searching';
     fullMessage('Looking around you', 'Hang in there.');
   }
+  const quick = quiet || demo ? null : setInterval(() => {
+    if (id !== state.search || showBasic('waiting')) clearInterval(quick);
+  }, QUICK_AFTER);
   try {
     const places = await (demo ? demo.fetchPlaces() : fetchPlaces(from));
     if (id !== state.search) return;
-    state.places = places;
+    // Keep the same place selected when its full details arrive.
+    const old = state.places.find((p) => p.id === state.chosen);
+    if (old) state.chosen = places.find((p) => p.type === old.type && distance(p, old) < 30)?.id ?? null;
+    if (places.length || !state.basic) state.places = places;
+    if (state.basic) quiet = true;
+    state.basic = null;
   } catch {
-    if (id !== state.search || quiet) return;
+    if (id !== state.search) return;
+    if (state.basic || !quiet) {
+      if (state.basic) { state.basic = 'failed'; return render(true); }
+      if (showBasic('failed')) return;
+    }
+    if (quiet) return;
     body.dataset.view = 'error';
-    return fullMessage("The search didn't go through", 'Check your connection and try again.', { label: 'Try again', run: () => search() });
+    return fullMessage("The search didn't go through", 'You may be offline, or the map search may be busy. Give it a moment.', { label: 'Try again', run: () => search() });
+  } finally {
+    clearInterval(quick);
   }
   if (!state.places.length) {
     if (quiet) return;

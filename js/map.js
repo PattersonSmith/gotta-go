@@ -66,7 +66,7 @@ export function createMap(pos, { geojson, onPick }) {
   map.touchZoomRotate.disableRotation();
   map.addControl(new lib.AttributionControl({
     compact: true,
-    customAttribution: geojson ? 'Sample neighborhood' : '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
+    customAttribution: geojson ? 'Sample neighborhood' : undefined, // the live map supplies its own credits
   }), 'top-right');
   dark.addEventListener('change', () => map.setStyle(style()));
 
@@ -89,6 +89,7 @@ export function createMap(pos, { geojson, onPick }) {
 
   const pins = new Map();
   return {
+    features: () => { try { return map.querySourceFeatures('base', { sourceLayer: 'poi' }); } catch { return []; } },
     move: (p) => me.setLngLat([p.lon, p.lat]),
     recenter: (p) => map.easeTo({ center: [p.lon, p.lat], zoom: 16, padding: center(), duration }),
     /** Bring you and the given places into view. */

@@ -33,6 +33,6 @@ The browser test needs Playwright.
 
 ## Where things come from
 
-Places: OpenStreetMap through the Overpass API. Map: OpenFreeMap. Neither needs a key. Your location is rounded to about 100 m before the place search; the map service sees which map area you load. Missing a bathroom? Add it at openstreetmap.org and it will appear in the app.
+Places: OpenStreetMap through the Overpass API. Map: OpenFreeMap. Neither needs a key. Overpass runs on free shared servers that are sometimes busy, so after 2.5 seconds the app shows the places already in the map tiles, then fills in hours, prices and access when the search answers. Your location is rounded to about 100 m before the place search; the map service sees which map area you load. Missing a bathroom? Add it at openstreetmap.org and it will appear in the app.
 
 After changing files, raise the version in `sw.js` so phones pick up the whole update at once.
