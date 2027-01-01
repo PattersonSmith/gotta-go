@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gotta Go</title>
+<meta name="description" content="Find the nearest bathroom and get led straight to it.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffc2cf" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a2f33" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gotta Go">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-view="welcome">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-toilets" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" d="M17.5 10v10.5l-2.2-1.4-2.2 1.4V16.400"/><circle cx="10.500" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2.400"/><circle cx="10.500" cy="10" r="2.200" fill="currentColor"/></symbol>
+  <symbol id="i-cafe" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10.500h1.500a2.500 2.500 0 0 1 0 5H17M8 3v2.500M13 3v2.500"/></symbol>
+  <symbol id="i-fast_food" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M4 10a8 6 0 0 1 16 0zM3.500 13.500h17M4 17h16v.5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/></symbol>
+  <symbol id="i-fuel" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M5 20.500V5a1.500 1.500 0 0 1 1.500-1.500h6A1.500 1.500 0 0 1 14 5v15.500M3.500 20.500h12M5 10.500h9M14 13h1.500a1.500 1.500 0 0 1 1.500 1.500V16a1.750 1.750 0 0 0 3.500 0V9l-3-3"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M12 6.500C10 5 7 4.500 3.500 4.500v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2v-14C17 4.500 14 5 12 6.500zM12 6.500v14"/></symbol>
+  <symbol id="i-mall" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M5 8h14l1 12.500H4zM8.500 10.500V7a3.500 3.500 0 0 1 7 0v3.500"/></symbol>
+  <symbol id="i-other" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" d="M6 20.500v-17h12v17M3.500 20.500h17M14.500 12v.5"/></symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 4 4 11l7 2 2 7z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="mascot" viewBox="0 0 240 200">
+    <path class="m-tail" d="M86 62C62 46 48 78 30 64S10 60 4 70v34c8-12 18-8 28-2 18 10 30-18 54-4z" fill="#fff" stroke="#0c4044" stroke-width="5" stroke-linejoin="round"/>
+    <g class="m-leg m-leg-b"><path d="M120 142v32h16" fill="none" stroke="#0c4044" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <g class="m-leg m-leg-a"><path d="M146 142v32h16" fill="none" stroke="#0c4044" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <path d="M84 44v88c0 12 22 20 49 20s49-8 49-20V44z" fill="#fff" stroke="#0c4044" stroke-width="5"/>
+    <ellipse cx="133" cy="44" rx="49" ry="18" fill="#fff" stroke="#0c4044" stroke-width="5"/>
+    <ellipse cx="133" cy="44" rx="17" ry="6" fill="#ff6f91" stroke="#0c4044" stroke-width="5"/>
+    <g class="m-eyes" fill="#0c4044"><ellipse cx="132" cy="91" rx="5.500" ry="8"/><ellipse cx="161" cy="91" rx="5.500" ry="8"/></g>
+    <path d="M139 109q8 9 16 0" fill="none" stroke="#0c4044" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="119" cy="106" r="7" fill="#ffc2cf"/><circle cx="172" cy="106" r="7" fill="#ffc2cf"/>
+  </symbol>
+</svg>
+
+<div id="map" aria-label="Map of bathrooms near you"></div>
+<div id="radar" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+
+<main id="welcome">
+  <svg class="mascot run" aria-hidden="true"><use href="#mascot"/></svg>
+  <h1>Gotta go?</h1>
+  <p>We'll lead you to the nearest bathroom.</p>
+  <button id="start" class="go">Find a bathroom</button>
+  <small>Uses your location, rounded to about 100 m before we search.</small>
+</main>
+
+<button id="recenter" class="round" aria-label="Show my location"><svg><use href="#i-locate"/></svg></button>
+
+<section id="sheet" aria-label="Bathrooms near you">
+  <button id="grip" aria-label="Show the full list" aria-expanded="false"></button>
+  <div id="hero" aria-live="polite"></div>
+  <div id="filters" role="group" aria-label="Filters"></div>
+  <div id="list"></div>
+</section>
+
+<dialog id="guide" aria-labelledby="guide-name">
+  <div id="guiding">
+    <header>
+      <div><h2 id="guide-name"></h2><p id="guide-note"></p></div>
+      <button id="guide-close" class="round" aria-label="Stop"><svg><use href="#i-close"/></svg></button>
+    </header>
+    <div id="dial"><svg id="arrow" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 18 166 168q3 10-7 7l-59-27-59 27q-10 3-7-7z"/></svg></div>
+    <p id="guide-distance"></p>
+    <p id="guide-hint" aria-live="polite"></p>
+    <div id="trail" aria-hidden="true"><div id="paper"></div><div id="roll"></div><div id="door"></div></div>
+    <div id="maps"></div>
+  </div>
+  <div id="arrived" hidden>
+    <svg class="mascot hop" aria-hidden="true"><use href="#mascot"/></svg>
+    <h2>You made it</h2>
+    <p id="arrived-text"></p>
+    <button id="done" class="go">Done</button>
+  </div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+</dialog>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

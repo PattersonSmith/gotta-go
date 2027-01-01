@@ -60,7 +60,7 @@ function parsePlace(el) {
     kind: isPublic ? 'public' : 'likely',
     customers: restroom && !isPublic,
     name: t.name || (restroom ? (isPublic ? 'Public restroom' : 'Customer restroom') : LIKELY[type] ?? 'Place with a restroom'),
-    label: restroom ? 'Public restroom' : LIKELY[type] ?? 'Has a restroom',
+    label: restroom ? (isPublic ? 'Public restroom' : 'Customer restroom') : LIKELY[type] ?? 'Has a restroom',
     confirmed: restroom || t.toilets === 'yes',
     free: fee === undefined ? null : fee === 'no',
     // For a café, wheelchair=yes describes the café, not its restroom.
