@@ -34,6 +34,7 @@ async function open({ gps = true, reply, sw = 'block' } = {}) {
   page.on('pageerror', (e) => errors.push(e.message));
   const sent = [];
   await ctx.route(/^https:/, (route) => {
+    if (route.request().url().includes('/rpc/place_ratings')) return route.fulfill({ json: [{ place: 'node/3', average: 4.25, count: 8 }], headers: { 'access-control-allow-origin': '*' } });
     if (!route.request().url().includes('/api/interpreter')) return route.abort();
     sent.push(new URLSearchParams(route.request().postData()).get('data'));
     return reply ? reply(route) : route.fulfill({ json: { elements: PLACES }, headers: { 'access-control-allow-origin': '*' } });
@@ -100,9 +101,11 @@ const checks = {
     await page.click('#ask .go');
     await page.waitForFunction(() => document.querySelector('#hero .mine')?.textContent === 'Code <b>1234</b>');
     await page.click('.tools button:nth-child(3)');
-    await page.waitForSelector('text=Only you can see it');
+    await page.waitForSelector('text=Everyone using the app sees the average');
     await page.click('.stars button:nth-child(2)');
+    await page.waitForSelector("text=it couldn't be shared"); // the database is unreachable in this test
     await page.waitForSelector('text=You rated it 2 of 5 clean');
+    assert.match(await page.textContent('#list'), /4\.3 clean/);
     await page.evaluate(() => document.querySelectorAll('.row')[1].click());
     await page.click('.tools button:nth-child(4)');
     await page.waitForFunction(() => document.querySelectorAll('.row').length === 4);

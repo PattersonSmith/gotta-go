@@ -5,7 +5,7 @@ import { createGuide } from './guide.js';
 import { askStars, askText, toast } from './dialogs.js';
 import { createStore } from './store.js';
 import { createRatings } from './ratings.js';
-import { firebase } from './config.js';
+import { ratingsDb } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -37,7 +37,7 @@ const storage = demo
   ? { getItem: (k) => scratch[k] ?? null, setItem: (k, v) => { scratch[k] = v; } }
   : { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };
 const store = createStore(storage);
-const ratings = demo ? demo.ratings : createRatings(firebase, { storage });
+const ratings = demo ? demo.ratings : createRatings(ratingsDb, { storage });
 const skipped = new Set(); // places passed over in this emergency
 
 const guide = createGuide({

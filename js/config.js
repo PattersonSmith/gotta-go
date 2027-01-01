@@ -1,5 +1,6 @@
-// Shared cleanliness ratings. Leave as null to keep ratings on each phone only.
-// To turn sharing on, follow "Shared ratings" in the README, then fill in:
-//   export const firebase = { projectId: 'your-project-id', apiKey: 'your-web-api-key' };
-// The web API key is not a secret; firestore.rules decides what people can do.
-export const firebase = null;
+// Where shared cleanliness ratings live. Set to null to keep ratings on each phone only.
+// The key is meant to be public: it can only read averages and add a rating (see supabase/migrations).
+export const ratingsDb = {
+  url: 'https://alqfrydjptwrvyjrukks.supabase.co',
+  key: 'sb_publishable_6hYI2qHp9jgcCaFR03QCpQ_6Ozfd97q',
+};

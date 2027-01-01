@@ -41,15 +41,6 @@ Favorites, hidden places, notes and bathrooms you add are saved only on your pho
 
 ## Shared ratings
 
-Ratings stay on each phone until you connect a free Firebase project:
+Cleanliness ratings are kept in a Supabase project, set in `js/config.js`. Nobody signs in. Each phone makes up a random secret, and the database stores only a scrambled copy of it, to allow one rating per phone per place. The key in `js/config.js` is meant to be public: all it can do is read averages and add a rating. `supabase/migrations` has the setup.
 
-1. At https://console.firebase.google.com create a project. Analytics can be off.
-2. **Firestore Database > Create database**, in production mode. Open its **Rules** tab, paste in `firestore.rules`, and publish.
-3. **Authentication > Sign-in method**: turn on **Anonymous**.
-4. **Project settings > General > Your apps**: add a web app. Put its `projectId` and `apiKey` in `js/config.js`.
-
-The web API key is meant to be public; the rules are what protect the data. To test the rules on a computer with Java:
-
-```bash
-npx firebase-tools emulators:exec --only firestore --project demo-gotta-go "node tests/ratings-db.mjs"
-```
+Free Supabase projects pause after about a week without use. If ratings stop appearing, restore the project at https://supabase.com/dashboard. The rest of the app keeps working meanwhile.
