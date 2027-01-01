@@ -1,47 +1,6 @@
-// Drives the app in a phone-sized browser with simulated GPS and search replies. Needs Playwright.
-import { createRequire } from 'node:module';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+// Whole journeys through the app.
 import assert from 'node:assert/strict';
-const { chromium } = createRequire(import.meta.url)('playwright');
-
-const root = join(import.meta.dirname, '..');
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-const server = createServer(async (req, res) => {
-  const path = decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html');
-  try {
-    const data = await readFile(join(root, path));
-    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'text/plain' }).end(data);
-  } catch { res.writeHead(404).end(); }
-}).listen(0);
-const url = () => `http://localhost:${server.address().port}/`;
-
-const HOME = { latitude: 40, longitude: -74 };
-const node = (id, tags, north) => ({ type: 'node', id, lat: 40 + north, lon: -74, tags });
-const PLACES = [
-  node(1, { amenity: 'toilets', fee: 'no' }, 0.002),
-  node(2, { amenity: 'cafe', name: '<img src=x onerror=alert(1)>' }, 0.004),
-  node(3, { amenity: 'toilets', name: 'Far One', wheelchair: 'yes' }, 0.006),
-  node(4, { amenity: 'fuel' }, 0.007), node(5, { amenity: 'fuel' }, 0.008),
-];
-
-const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
-async function open({ gps = true, reply, sw = 'block' } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, geolocation: HOME, permissions: gps ? ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer'] : [], serviceWorkers: sw, locale: 'en-GB' });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  const sent = [];
-  await ctx.route(/^https:/, (route) => {
-    if (route.request().url().includes('/rpc/place_ratings')) return route.fulfill({ json: [{ place: 'node/3', average: 4.25, count: 8 }], headers: { 'access-control-allow-origin': '*' } });
-    if (!route.request().url().includes('/api/interpreter')) return route.abort();
-    sent.push(new URLSearchParams(route.request().postData()).get('data'));
-    return reply ? reply(route) : route.fulfill({ json: { elements: PLACES }, headers: { 'access-control-allow-origin': '*' } });
-  });
-  await page.goto(url());
-  return { ctx, page, errors, sent };
-}
+import { open, PLACES, run, url } from './phone.mjs';
 
 const checks = {
   async 'finds, filters, guides with a compass, arrives'() {
@@ -147,8 +106,4 @@ const checks = {
     await page.waitForFunction(() => document.body.dataset.view === 'results' || document.body.dataset.view === 'error');
   },
 };
-const results = await Promise.allSettled(Object.entries(checks).map(([, run]) => run()));
-results.forEach((r, i) => console.log(r.status === 'fulfilled' ? 'ok  ' : 'FAIL', Object.keys(checks)[i], r.reason?.message ?? ''));
-await browser.close();
-server.close();
-process.exitCode = results.some((r) => r.status === 'rejected') ? 1 : 0;
+await run(checks);

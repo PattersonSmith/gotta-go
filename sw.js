@@ -1,5 +1,5 @@
 // Keeps the app itself on the phone so it opens instantly. Places and map tiles always come from the network.
-const CACHE = 'gotta-go-v3';
+const CACHE = 'gotta-go-v4';
 const FILES = [
   './', 'css/app.css', 'vendor/maplibre-gl.css', 'vendor/maplibre-gl.js', 'fonts/gabarito-latin-wght-normal.woff2',
   'js/app.js', 'js/config.js', 'js/confetti.js', 'js/dialogs.js', 'js/geo.js', 'js/guide.js', 'js/hours.js', 'js/map.js', 'js/places.js', 'js/ratings.js', 'js/store.js', 'js/tiles.js',

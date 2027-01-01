@@ -125,6 +125,10 @@ body[data-view=welcome] #sheet { transform: translateY(100%); }
 #sheet.dragging { transition: none; }
 #grip { flex: none; height: 28px; width: 100%; touch-action: none; }
 #grip::before { content: ''; display: block; width: 44px; height: 5px; margin: auto; border-radius: 3px; background: var(--line); }
+/* With the list open, the card steps aside so there's room for it. */
+#list-title { display: none; flex: none; padding: 2px 18px 8px; font-size: 25px; font-weight: 700; line-height: 1.2; touch-action: none; }
+body[data-open] #list-title { display: block; }
+body[data-open] #hero:has(.card) { display: none; }
 #hero { flex: none; margin: 0 14px; touch-action: none; }
 .card { background: var(--hero); color: #fff; border-radius: 22px; padding: 18px; }
 .card.fresh { animation: fresh .55s var(--spring); }
@@ -225,12 +229,15 @@ dialog.urgent #arrow { animation: throb .8s infinite alternate ease-in-out; }
 .stars .on svg { fill: currentColor; }
 .stars.picked .on svg { transform: scale(1.18) rotate(8deg); }
 #ask .ends { display: flex; justify-content: space-between; font-size: 15px; margin-top: 2px; }
-#toast { position: fixed; z-index: 9; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 480px; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 6px 18px; border-radius: 16px; background: var(--ink); color: var(--sheet); animation: rise .4s cubic-bezier(.2, .9, .3, 1); }
+#toast { position: fixed; z-index: 9; left: 14px; right: 14px; top: calc(12px + env(safe-area-inset-top)); max-width: 480px; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 6px 18px; border-radius: 16px; background: var(--ink); color: var(--sheet); animation: lower .4s cubic-bezier(.2, .9, .3, 1); }
+@keyframes lower { from { transform: translateY(-140%); } }
 #toast button { min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (min-width: 760px) {
   #sheet, body[data-open] #sheet { left: 16px; right: auto; top: 16px; bottom: 16px; width: 400px; height: auto; border-radius: 26px; transform: none; }
   body[data-view=welcome] #sheet { transform: translateX(-120%); }
+  body[data-open] #list-title { display: none; }
+  body[data-open] #hero:has(.card) { display: block; }
   #grip { pointer-events: none; height: 14px; }
   #grip::before { display: none; }
   #list { overflow-y: auto; touch-action: auto; }
@@ -239,6 +246,16 @@ dialog.urgent #arrow { animation: throb .8s infinite alternate ease-in-out; }
   #emergency { left: auto; right: 76px; bottom: 19px; }
   #crosshair { left: calc(50% + 208px); top: 50%; }
   #radar { left: calc(50% + 208px); top: 50%; }
+}
+@media (max-height: 720px) and (max-width: 759px) {
+  #grip { height: 20px; }
+  .card { padding: 14px 16px; }
+  .card .time strong { font-size: 36px; }
+  .card .facts { margin: 6px 0 10px; gap: 0 14px; }
+  .card .go { min-height: 54px; }
+  #hero .mine { margin: -2px 0 10px; padding: 7px 14px; }
+  .tools { margin: 4px -8px -8px; }
+  #filters { padding: 10px 14px; }
 }
 @media (max-height: 620px) { #dial { min-height: 80px; } #trail { margin-bottom: 12px; } #welcome .mascot { max-height: 34dvh; } }
 @media (prefers-reduced-motion: reduce) {

@@ -49,18 +49,22 @@ const guide = createGuide({
 // --- Sheet ---
 
 function setPeek() {
+  if (body.hasAttribute('data-open')) return; // measured again when it closes
   const list = $('list');
   const rows = list.firstElementChild ? 76 : 0;
   const top = list.offsetTop || 0;
   // On small phones drop the list's first row, then the filters, to leave room for the map.
-  const peek = [top + rows, top, $('filters').offsetTop + 6].find((h) => h <= innerHeight * 0.64) ?? innerHeight * 0.64;
+  const peek = [top + rows, top, $('filters').offsetTop + 6].find((h) => h <= innerHeight * 0.68) ?? innerHeight * 0.68;
   document.documentElement.style.setProperty('--peek', `${Math.round(peek)}px`);
 }
 function setOpen(open) {
   body.toggleAttribute('data-open', open);
   $('grip').setAttribute('aria-expanded', open);
   $('grip').setAttribute('aria-label', open ? 'Show the map' : 'Show the full list');
-  if (!open) $('list').scrollTop = 0;
+  if (!open) {
+    $('list').scrollTop = 0;
+    setPeek();
+  }
 }
 
 function enableDrag() {
@@ -242,7 +246,7 @@ function credit() {
   const hidden = store.hiddenCount();
   if (hidden) {
     const b = el('button', '', `Show ${hidden} hidden`);
-    b.addEventListener('click', () => { store.unhideAll(); render(true); });
+    b.addEventListener('click', () => { store.unhideAll(); $('toast').hidden = true; render(true); });
     p.append(b, el('br'));
   }
   if (demo) p.append('Sample neighborhood with made-up places.');
@@ -262,8 +266,21 @@ function current() {
   return { match, unsure, nearest: all[0], chosen: all.find((p) => p.id === state.chosen) ?? all[0] };
 }
 
+// Redrawing swaps the buttons, so a tap in progress would be lost. Wait until the finger lifts.
+let pressing = false;
+let queued = false;
+const lift = () => setTimeout(() => {
+  pressing = false;
+  if (queued) { queued = false; render(true); }
+}, 80);
+addEventListener('pointerdown', () => { pressing = true; }, true);
+addEventListener('pointerup', lift, true);
+addEventListener('pointercancel', lift, true);
+addEventListener('click', () => { pressing = false; }, true);
+
 /** Redraw the results. Skipped for tiny movements unless forced, so the list doesn't jitter. */
 function render(force) {
+  if (pressing) { queued ||= force; return; }
   if (body.dataset.view !== 'results' || guide.active) return;
   if (!force && state.drawnAt && distance(state.drawnAt, state.pos) < 10) return;
   state.drawnAt = state.pos;
@@ -363,6 +380,7 @@ async function search(quiet) {
 }
 
 function showResults(frame) {
+  if (body.dataset.view === 'placing') return; // they're adding a bathroom; it'll show when they're done
   body.dataset.view = 'results';
   render(true);
   if (frame) map?.frame(state.pos, current().match.slice(0, 3));
