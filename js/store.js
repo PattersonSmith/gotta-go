@@ -23,8 +23,8 @@ export function createStore(storage) {
     try { storage.setItem(KEY, JSON.stringify(entries)); return true; } catch { return false; }
   };
   const find = (place) => entries.find((e) => same(e.place, place));
-  const strip = ({ id, lat, lon, type, kind, name, label, terms, free, wheelchair, changing, hours, mine }) =>
-    ({ id, lat, lon, type, kind, name, label, terms, free, wheelchair, changing, hours, mine });
+  const strip = ({ id, lat, lon, type, kind, name, label, terms, free, wheelchair, changing, hours, mine, plus, secret, tip }) =>
+    ({ id, lat, lon, type, kind, name, label, terms, free, wheelchair, changing, hours, mine, plus, secret, tip });
 
   return {
     get: (place) => ({ ...EMPTY, ...find(place) }),

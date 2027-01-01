@@ -27,7 +27,7 @@ export const PLACES = [
 ];
 
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
-export async function open({ gps = true, reply, sw = 'block', size = [390, 760], map = false, rate, iphone = false, path = '' } = {}) {
+export async function open({ gps = true, reply, sw = 'block', size = [390, 760], map = false, rate, iphone = false, path = '', plus } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: size[0] < 760, ...(iphone && { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' }), geolocation: HOME, permissions: gps ? ['geolocation', 'accelerometer', 'gyroscope', 'magnetometer'] : [], serviceWorkers: sw, locale: 'en-GB' });
   const page = await ctx.newPage();
   const errors = [];
@@ -40,6 +40,12 @@ export async function open({ gps = true, reply, sw = 'block', size = [390, 760],
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       rate.push(route.request().postDataJSON());
       return route.fulfill({ status: 204, headers: cors });
+    }
+    const called = plus && /\/(plus_\w+|emergency_places|functions\/v1\/plus)$/.exec(route.request().url())?.[1];
+    if (called) {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const answer = plus(called.split('/').pop(), route.request().postDataJSON());
+      return route.fulfill({ status: answer?.body ? answer.status : 200, json: answer?.body ?? answer ?? null, headers: cors });
     }
     if (map && route.request().url().endsWith('/planet')) return route.fulfill({ json: { tiles: ['https://tiles.test/{z}/{x}/{y}'] }, headers: cors });
     if (map && route.request().url().startsWith('https://tiles.test/')) {

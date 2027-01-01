@@ -5,6 +5,10 @@ import { createGuide } from './guide.js';
 import { askStars, askText, toast } from './dialogs.js';
 import { createStore } from './store.js';
 import { createRatings } from './ratings.js';
+import { createPlus, mergeExtra } from './plus.js';
+import { createPlusScreen } from './plus-screen.js';
+import { createLooks } from './looks.js';
+import { createTrips } from './trips.js';
 import { ratingsDb } from './config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,7 +21,7 @@ const MAX_ROWS = 100;
 const HOME_AFTER = 5 * 60 * 1000; // away this long counts as opening the app again
 const REFRESH_AFTER = 400; // metres walked before searching again
 
-const state = { pos: null, center: null, places: [], filters: {}, chosen: null, search: 0, drawnAt: null, basic: null, urgent: false };
+const state = { pos: null, center: null, places: [], filters: {}, chosen: null, search: 0, drawnAt: null, basic: null, urgent: false, extra: [], rescue: [], best: new Map() };
 let map = null;
 let watch = null;
 
@@ -35,10 +39,13 @@ const storage = demo
   : { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };
 const store = createStore(storage);
 const ratings = demo ? demo.ratings : createRatings(ratingsDb, { storage });
+const plus = demo ? demo.plus : createPlus(ratingsDb, { storage });
+const looks = createLooks(storage, () => plus.member);
+const trips = createTrips(storage, { plus, demo });
 const skipped = new Set(); // places passed over in this emergency
 
 const guide = createGuide({
-  imperial, demo,
+  imperial, demo, confettiStyle: looks.confetti,
   onClose: () => { skipped.clear(); render(true); },
   onNext: (place) => { skipped.add(place.id); emergency(); },
 });
@@ -108,7 +115,7 @@ function message(title, text, action) {
   mascot.setAttribute('class', `mascot${action ? '' : ' run'}`);
   mascot.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', '#mascot');
+  use.setAttribute('href', looks.mascot());
   mascot.append(use);
   box.append(mascot, el('h2', '', title), el('p', '', text));
   if (action) {
@@ -194,6 +201,29 @@ async function rate(p, keep) {
   render(true);
 }
 
+const link = (text, run) => {
+  const b = el('button', 'back', text);
+  b.addEventListener('click', run);
+  return b;
+};
+
+async function shareSpot(p) {
+  const a = await askText('Share as a secret spot', 'Only places anyone is allowed to use. No private homes, and no door codes. We check each one before members see it.',
+    [{ id: 'name', label: 'Name', value: p.name, max: 60 }, { id: 'note', label: 'How to find it (optional)', placeholder: 'Second floor, past the elevators', max: 140 }], 'Send it in');
+  if (!a) return;
+  if (a.name.length < 2) return toast('Give it a name first, then send it again.');
+  try { await plus.share({ ...p, name: a.name }, a.note); toast("Thanks. It'll show up once it's been checked."); }
+  catch (e) { toast(e.reason === '54000' ? "That's ten today. Send more tomorrow." : "That didn't send. Check your connection and try again."); }
+}
+
+async function reportSpot(p) {
+  try { await plus.report(p.id); } catch { return toast("That didn't send. Check your connection and try again."); }
+  state.chosen = null;
+  store.set(p, { hidden: true });
+  render(true);
+  toast("Reported, and hidden for you");
+}
+
 function heroCard(p, isNearest) {
   const card = el('div', 'card');
   const top = el('div', 'top');
@@ -208,12 +238,12 @@ function heroCard(p, isNearest) {
   const go = el('button', 'go', 'Take me there');
   go.addEventListener('click', () => guide.start(p, state.pos));
   card.append(top, line);
-  if (p.myNote) card.append(el('p', 'mine', p.myNote));
+  if (p.myNote || p.tip) card.append(el('p', 'mine', p.myNote || p.tip));
   card.append(go, tools(p));
+  if (p.mine && plus.member) card.append(link('Share as a secret spot', () => shareSpot(p)));
+  if (p.secret) card.append(link('Report this spot', () => reportSpot(p)));
   if (!isNearest) {
-    const back = el('button', 'back', 'Back to the nearest');
-    back.addEventListener('click', () => choose(null));
-    card.append(back);
+    card.append(link('Back to the nearest', () => choose(null)));
   }
   if ($('hero').dataset.id !== p.id) card.classList.add('fresh');
   $('hero').replaceChildren(card);
@@ -250,12 +280,14 @@ function credit() {
   else {
     const a = el('a', '', 'OpenStreetMap');
     a.href = 'https://www.openstreetmap.org/copyright';
-    p.append('Places come from ', a, ' contributors. Some will be missing or out of date.');
+    p.append('Places come from ', a, ' contributors', plus.member ? ', NYC Open Data and the US Department of Transportation' : '', '. Some will be missing or out of date.');
   }
   return p;
 }
 
-const visible = () => store.apply(state.places, state.pos);
+/** Everything to show. In an emergency that includes the closest Plus places, for everyone. */
+const visible = (urgent) => store.apply(mergeExtra(state.places, urgent ? [...state.extra, ...state.rescue] : state.extra), state.pos)
+  .map((p) => (state.best.has(p.id) ? { ...p, best: state.best.get(p.id) } : p));
 
 function current() {
   const { match, unsure } = rank(visible(), state.pos, state.filters, new Date());
@@ -285,7 +317,7 @@ function render(force) {
   $('filters').hidden = false;
   const list = $('list');
   if (!chosen) {
-    message('Nothing matches', state.filters.favorite ? 'Tap Favorite on a bathroom to keep it here.' : 'No bathroom around here fits those filters.', {
+    message(state.filters.best ? 'No top-rated ones yet' : 'Nothing matches', state.filters.best ? 'Nobody has rated bathrooms around here. Rate the ones you use to get it started.' : state.filters.plus ? "There aren't any Plus spots around here yet." : state.filters.favorite ? 'Tap Favorite on a bathroom to keep it here.' : 'No bathroom around here fits those filters.', {
       label: 'Clear filters',
       run: () => { state.filters = {}; drawFilters(); render(true); map?.frame(state.pos, current().match.slice(0, 3)); },
     });
@@ -319,17 +351,27 @@ function choose(id) {
   if (chosen) map?.frame(state.pos, [chosen]);
 }
 
+function toggleFilter(id) {
+  state.filters[id] = !state.filters[id];
+  state.chosen = null;
+  render(true);
+  const { chosen } = current();
+  if (chosen) map?.frame(state.pos, [chosen]);
+}
+
 function drawFilters() {
-  $('filters').replaceChildren(...FILTERS.map(({ id, label }) => {
+  $('filters').replaceChildren(...FILTERS.filter((f) => f.id !== 'plus' || plus.member).map(({ id, label, plus: locked }) => {
     const b = el('button', '', label);
+    if (locked && !plus.member) {
+      b.prepend(icon('lock'));
+      b.setAttribute('aria-label', `${label}, part of Plus`);
+      b.addEventListener('click', () => plusScreen.open());
+      return b;
+    }
     b.setAttribute('aria-pressed', Boolean(state.filters[id]));
     b.addEventListener('click', () => {
-      state.filters[id] = !state.filters[id];
+      toggleFilter(id);
       b.setAttribute('aria-pressed', state.filters[id]);
-      state.chosen = null;
-      render(true);
-      const { chosen } = current();
-      if (chosen) map?.frame(state.pos, [chosen]);
     });
     return b;
   }));
@@ -382,8 +424,72 @@ function showResults(frame) {
   render(true);
   if (frame) map?.frame(state.pos, current().match.slice(0, 3));
   if (state.urgent) { state.urgent = false; emergency(); }
+  loadPlus();
   // Ratings arrive a moment later; the app works the same without them.
   ratings.load(rank(visible(), state.pos, {}, new Date()).match).then((fresh) => fresh && render(true)).catch(() => {});
+}
+
+// --- Plus ---
+
+/** Members' places and best-rated list, plus the closest few everyone gets in an emergency. Quietly does nothing if it can't. */
+async function loadPlus() {
+  const id = state.search;
+  const from = state.pos;
+  const fresh = () => id === state.search && state.pos;
+  plus.rescue(from).then((r) => { if (fresh()) state.rescue = r; }).catch(() => {});
+  if (!plus.member) return;
+  try {
+    const extra = await plus.places(from);
+    if (!fresh()) return;
+    state.extra = extra;
+    const ids = visible().map((p) => [distance(from, p), p.id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).filter(ratings.shareable);
+    const best = await plus.best(ids);
+    if (!fresh()) return;
+    ratings.learn(best);
+    state.best = new Map(best.map((b, i) => [b.place, i]));
+  } catch (e) {
+    if (e.reason === '42501') plusChanged(await plus.refresh().catch(() => plus.member)); // membership ended
+  }
+  render(true);
+}
+
+/** Redraw everything that depends on membership or looks. */
+function plusChanged() {
+  if (!plus.member) Object.assign(state, { extra: [], best: new Map() });
+  looks.apply();
+  map?.restyle();
+  state.filters.best &&= plus.member;
+  state.filters.plus &&= plus.member;
+  drawFilters();
+  if (body.dataset.view === 'results') {
+    render(true);
+    if (plus.member && !state.extra.length) loadPlus();
+  }
+}
+
+const plusScreen = createPlusScreen({
+  plus, looks, trips, imperial, demo,
+  onChange: plusChanged,
+  onBest() {
+    state.filters = { best: true };
+    drawFilters();
+    if (body.dataset.view === 'results') { state.chosen = null; render(true); setOpen(true); } else start();
+  },
+  onAddStop() {
+    if (!map || body.dataset.view !== 'results') { toast('Find a bathroom first, then add stops from the map.'); return false; }
+    placing('stop');
+    return true;
+  },
+});
+
+/** Back from paying: the payment service can take a few seconds to tell us. */
+async function welcomeBack() {
+  plusScreen.open();
+  for (let i = 0; i < 10; i++) {
+    if (await plus.refresh().catch(() => false)) { toast('Welcome to Plus'); plusChanged(); return plusScreen.redraw(); }
+    await new Promise((done) => setTimeout(done, 2000));
+  }
+  toast("Your payment is still going through. Open Plus again in a minute.");
 }
 
 // --- Emergency: skip everything and go ---
@@ -396,13 +502,13 @@ function emergency() {
     return;
   }
   // Filters don't count here; known-closed places come last.
-  const left = rank(visible(), state.pos, {}, new Date()).match.filter((p) => !skipped.has(p.id));
+  const left = rank(visible(true), state.pos, {}, new Date()).match.filter((p) => !skipped.has(p.id));
   if (left.length) guide.start(left[0], state.pos, { emergency: true, hasNext: left.length > 1 });
 }
 
 // --- Adding a bathroom you know ---
 
-function placing() {
+function placing(what = 'bathroom') {
   setOpen(false);
   $('filters').hidden = true;
   $('list').replaceChildren();
@@ -410,11 +516,17 @@ function placing() {
   const box = el('div', 'message');
   const yes = el('button', 'go', 'This is the spot');
   const no = el('button', 'plain', 'Cancel');
-  const back = () => { if (visible().length) { body.dataset.view = 'results'; render(true); } else search(); };
+  const back = () => { if (what === 'stop') { body.dataset.view = 'results'; render(true); map.recenter(state.pos); plusScreen.open(); } else if (visible().length) { body.dataset.view = 'results'; render(true); } else search(); };
   no.addEventListener('click', back);
   yes.addEventListener('click', async () => {
     const r = $('radar').getBoundingClientRect(); // a point at the middle of the visible map, where the pin's tip is
     const spot = map.under(r.left, r.top);
+    if (what === 'stop') {
+      const a = await askText('Name this stop', 'Saved on this phone.', [{ id: 'name', label: 'Name', placeholder: 'Concert, Saturday', max: 40 }], 'Add stop');
+      if (!a) return;
+      trips.add(spot, a.name);
+      return back();
+    }
     const a = await askText('Add a bathroom', 'Saved on this phone.', [
       { id: 'name', label: 'Name', placeholder: 'Library, second floor', max: 60 },
       { id: 'note', label: 'Note or door code (optional)', placeholder: 'Ask for the key', max: 140 },
@@ -427,11 +539,12 @@ function placing() {
     choose(place.id);
     toast(saved ? `Added ${place.name}` : "Added, but your phone isn't letting this app save it for next time.");
   });
-  box.append(el('h2', '', 'Where is it?'), el('p', '', 'Move the map until the pin is on the bathroom.'), yes, no);
+  box.append(el('h2', '', what === 'stop' ? 'Where are you going?' : 'Where is it?'), el('p', '', `Move the map until the pin is on the ${what === 'stop' ? 'spot' : 'bathroom'}.`), yes, no);
   $('hero').replaceChildren(box);
   $('hero').dataset.id = '';
   setPeek();
-  map.recenter(state.pos);
+  if (what === 'stop') map.wide(state.pos);
+  else map.recenter(state.pos);
 }
 
 function onPosition(p) {
@@ -440,7 +553,7 @@ function onPosition(p) {
   if (first) {
     if (map) map.move(p);
     else try {
-      map = createMap(p, { geojson: demo?.geojson, onPick: choose });
+      map = createMap(p, { geojson: demo?.geojson, onPick: choose, tint: looks.map });
     } catch (e) {
       console.warn('Map unavailable, showing the list only', e);
     }
@@ -485,18 +598,28 @@ $('add').addEventListener('click', () => { if (map) placing(); else toast("The m
 $('recenter').addEventListener('click', () => map?.recenter(state.pos));
 addEventListener('resize', setPeek);
 document.fonts?.ready.then(setPeek);
+$('plus-open').addEventListener('click', () => plusScreen.open());
+$('welcome-plus').addEventListener('click', () => plusScreen.open());
+looks.apply();
 drawFilters();
 enableDrag();
 
+const query = new URLSearchParams(location.search);
+if (query.has('plus')) {
+  history.replaceState(null, '', location.pathname);
+  if (query.get('plus') === 'thanks') welcomeBack();
+  else plusScreen.open();
+} else if (!demo && plus.code) plus.refresh().then(plusChanged).catch(() => {});
+
 // The home screen shortcut (?now) goes straight to directions.
-if (new URLSearchParams(location.search).has('now')) emergency();
+if (query.has('now')) emergency();
 
 /** Back to the opening screen, ready to look again from wherever you are now. */
 function goHome() {
   state.search++; // ignore a search still on its way
   if (watch !== null) navigator.geolocation?.clearWatch(watch);
   watch = null;
-  Object.assign(state, { pos: null, places: [], filters: {}, chosen: null, basic: null, urgent: false });
+  Object.assign(state, { pos: null, places: [], filters: {}, chosen: null, basic: null, urgent: false, extra: [], rescue: [], best: new Map() });
   drawFilters();
   setOpen(false);
   body.dataset.view = 'welcome';
@@ -506,6 +629,8 @@ function goHome() {
 let leftAt = null;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { leftAt = Date.now(); return; }
+  // On an iPhone, paying opens in another window, so check again on the way back.
+  if (!demo && plus.code && !plus.member) plus.refresh().then((ok) => { if (ok) { toast('Welcome to Plus'); plusChanged(); plusScreen.redraw(); } }).catch(() => {});
   const away = leftAt === null ? 0 : Date.now() - leftAt;
   leftAt = null;
   // Don't interrupt someone following the arrow or filling something in.

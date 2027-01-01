@@ -107,6 +107,17 @@ async function everything(size) {
   await until(page, () => document.querySelector('.card') && !document.querySelector('#filters [aria-pressed=true]'), null, 'Clear filters');
   if (tucked) await press(page, '#grip', { anySize: true });
 
+  // Plus, as someone who hasn't joined
+  if (tucked) await press(page, '#grip', { anySize: true });
+  await press(page, button(page, 'Best rated, part of Plus'));
+  await until(page, () => document.querySelector('#plus').open, null, 'locked filter');
+  await press(page, '#plus .round');
+  if (tucked) await press(page, '#grip', { anySize: true });
+  await press(page, '#plus-open');
+  await until(page, () => document.querySelector('#plus').open, null, 'Plus');
+  await press(page, '#plus .round');
+  await until(page, () => !document.querySelector('#plus').open, null, 'Close Plus');
+
   // Map
   await page.waitForTimeout(900);
   await page.evaluate(() => [...document.querySelectorAll('.pin:not(.chosen):not(.off)')].find((el) => {
@@ -218,6 +229,89 @@ await run({
     await b.ctx.grantPermissions(['geolocation']);
     await press(b.page, button(b.page, 'Try again'));
     await b.page.waitForSelector('.card');
+  },
+  async 'Plus: joining, and being told when it is not for sale'() {
+    let paid = false;
+    const calls = [];
+    const { page, errors } = await open({ plus: (name, body) => {
+      calls.push([name, body]);
+      if (name === 'plus') return paid === null ? { url: `${new URL(page.url()).origin}/?plus=thanks` } : { status: 503, body: { error: 'not_ready' } };
+      if (name === 'plus_check') return { member: paid === null, status: 'active', until: null };
+      return [];
+    } });
+    await press(page, '#welcome-plus');
+    assert.match(await page.textContent('#plus .terms'), /\$5\.99 is charged every month until you cancel/);
+    await press(page, '#plus .go');
+    await page.waitForSelector("text=Plus isn't for sale yet");
+    paid = null; // from here on, paying works
+    await press(page, '#plus .go');
+    await page.waitForSelector("text=You're in Plus", { timeout: 10000 });
+    const sent = calls.find(([n]) => n === 'plus')[1].code;
+    assert.equal((await page.textContent('#plus .code')).replaceAll('-', ''), sent);
+    assert.equal(new URL(page.url()).search, '');
+    assert.deepEqual(errors, []);
+  },
+  async 'Plus: every member button'() {
+    const calls = [];
+    const spots = [{ id: 'spot/7', kind: 'secret', name: 'Hidden loo', lat: 40.0008, lon: -74, wheelchair: null, changing: null, hours: null, seasonal: false, note: 'Upstairs' }];
+    const { page, errors } = await open({ map: true, plus: (name, body) => {
+      calls.push([name, body]);
+      if (name === 'plus_check') return { member: body.code.replaceAll('-', '').toUpperCase() === 'GOODGOODGOODGOOD', status: 'active', until: null };
+      if (name === 'plus_best') return [{ place: 'node/3', average: 4.25, count: 8 }];
+      if (name === 'plus') return { url: 'about:blank#manage' };
+      return name === 'plus_places' ? spots : name === 'emergency_places' ? [] : null;
+    } });
+    const made = (name) => calls.filter(([n]) => n === name).length;
+    await press(page, '#welcome-plus');
+    await press(page, button(page, 'I have a code'));
+    await page.fill('#ask-code', 'nope');
+    await press(page, '#ask .go');
+    await page.waitForSelector("text=That code isn't an active membership");
+    await press(page, button(page, 'I have a code'));
+    await page.fill('#ask-code', 'good-good-good-good');
+    await press(page, '#ask .go');
+    await page.waitForSelector("text=You're in Plus");
+    for (const name of ['Pool', 'Grape', 'Sunset', 'Mint', 'Duck', 'Plunger', 'Rocket', 'Block', 'Hearts', 'Stars', 'Bubbles']) {
+      await press(page, page.locator('.picker button', { hasText: name }));
+      await until(page, (n) => [...document.querySelectorAll('.picker [aria-pressed=true]')].some((b) => b.textContent === n), name, name);
+    }
+    assert.equal(await page.evaluate(() => document.querySelector('#welcome .mascot use').getAttribute('href')), '#mascot-plunger');
+    await press(page, button(page, 'Copy code'));
+    await press(page, button(page, 'Best rated near me'));
+    await until(page, () => document.querySelector('.card h2')?.textContent === 'Far One' || document.querySelector('.row'), null, 'Best rated near me');
+    await page.waitForFunction(() => document.querySelectorAll('.row').length === 1, null, { timeout: 8000 });
+    await press(page, button(page, 'Best rated'));
+    await press(page, button(page, 'Plus spots'));
+    await until(page, () => document.querySelector('.card h2')?.textContent === 'Hidden loo' && /Upstairs/.test(document.querySelector('#hero .mine').textContent), null, 'Plus spots');
+    await press(page, button(page, 'Report this spot'));
+    await page.waitForSelector('text=Reported, and hidden for you');
+    assert.deepEqual(calls.find(([n]) => n === 'plus_report')[1], { code: 'GOODGOODGOODGOOD', id: 7 });
+    await press(page, button(page, 'Clear filters'));
+
+    await press(page, '#add');
+    await press(page, button(page, 'This is the spot'));
+    await page.fill('#ask-name', 'Gym');
+    await press(page, '#ask .go');
+    await press(page, button(page, 'Share as a secret spot'));
+    await press(page, '#ask .go');
+    await page.waitForSelector("text=once it's been checked");
+    assert.equal(made('plus_share'), 1);
+
+    await press(page, '#plus-open');
+    await press(page, button(page, 'Add a stop'));
+    await press(page, button(page, 'Cancel'));
+    await press(page, button(page, 'Add a stop'));
+    await press(page, button(page, 'This is the spot'));
+    await page.fill('#ask-name', 'Concert');
+    await press(page, '#ask .go');
+    await press(page, button(page, 'See bathrooms'));
+    await page.waitForSelector('.place');
+    assert.match(await page.getAttribute('.place', 'href'), /^https:\/\/www\.google\.com\/maps\/dir\//);
+    await press(page, button(page, 'Remove'));
+    await until(page, () => !document.querySelector('.stop'), null, 'Remove stop');
+    await press(page, button(page, 'Manage or cancel'));
+    await page.waitForFunction(() => location.href.startsWith('about:blank'), null, { timeout: 5000 });
+    assert.deepEqual(errors, []);
   },
   async 'swiping the sheet up and down'() {
     const { ctx, page } = await open();

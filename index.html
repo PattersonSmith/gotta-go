@@ -53,6 +53,22 @@
     <path d="M139 109q8 9 16 0" fill="none" stroke="#0c4044" stroke-width="5" stroke-linecap="round"/>
     <circle cx="119" cy="106" r="7" fill="#ffc2cf"/><circle cx="172" cy="106" r="7" fill="#ffc2cf"/>
   </symbol>
+  <symbol id="mascot-duck" viewBox="0 0 240 200">
+    <g class="m-leg m-leg-b"><path d="M104 146v28h16" fill="none" stroke="#f28a1e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g><g class="m-leg m-leg-a"><path d="M130 146v28h16" fill="none" stroke="#f28a1e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <path d="M28 92c-4 34 26 60 76 60s78-22 78-52c0-14-8-22-18-26H112c-10 22-52 34-84 18z" fill="#ffd94a" stroke="#0c4044" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="146" cy="58" r="38" fill="#ffd94a" stroke="#0c4044" stroke-width="5"/>
+    <path d="M178 56q34-4 40 8-10 16-38 12z" fill="#f28a1e" stroke="#0c4044" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M70 112q24 22 52-2" fill="none" stroke="#0c4044" stroke-width="5" stroke-linecap="round"/>
+    <g class="m-eyes" fill="#0c4044"><ellipse cx="156" cy="50" rx="5.500" ry="8"/></g><circle cx="140" cy="70" r="7" fill="#ffb3a0"/>
+  </symbol>
+  <symbol id="mascot-plunger" viewBox="0 0 240 200">
+    <g class="m-leg m-leg-b"><path d="M104 146v28h16" fill="none" stroke="#0c4044" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g><g class="m-leg m-leg-a"><path d="M132 146v28h16" fill="none" stroke="#0c4044" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+    <path d="M110 6h20v76h-20z" fill="#e8b878" stroke="#0c4044" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M62 142c0-44 22-64 58-64s58 20 58 64c8 0 10 12 2 12H60c-8 0-6-12 2-12z" fill="#f0565b" stroke="#0c4044" stroke-width="5" stroke-linejoin="round"/>
+    <g class="m-eyes" fill="#0c4044"><ellipse cx="112" cy="110" rx="5.500" ry="8"/><ellipse cx="142" cy="110" rx="5.500" ry="8"/></g>
+    <path d="M119 128q8 9 16 0" fill="none" stroke="#0c4044" stroke-width="5" stroke-linecap="round"/><circle cx="98" cy="125" r="7" fill="#ffb3b5"/><circle cx="156" cy="125" r="7" fill="#ffb3b5"/>
+  </symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round" d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></symbol>
 </svg>
 
 <div id="map" aria-label="Map of bathrooms near you"></div>
@@ -64,9 +80,11 @@
   <p>We'll lead you to the nearest bathroom.</p>
   <button id="start" class="go">Find a bathroom</button>
   <button id="start-now" class="now">It's an emergency!</button>
+  <button id="welcome-plus" class="now">Gotta Go Plus</button>
   <small>Uses your location, rounded to about 100 m before we search.</small>
 </main>
 
+<button id="plus-open">Plus</button>
 <button id="emergency">Emergency!</button>
 <button id="add" class="round" aria-label="Add a bathroom"><svg><use href="#i-plus"/></svg></button>
 <div id="crosshair" aria-hidden="true"><svg><use href="#i-toilets"/></svg></div>
@@ -104,8 +122,9 @@
   <canvas id="confetti" aria-hidden="true"></canvas>
 </dialog>
 
+<dialog id="plus" aria-label="Gotta Go Plus"></dialog>
 <dialog id="ask" aria-labelledby="ask-title"></dialog>
-<div id="toast" role="status" hidden></div>
+<div id="toast" role="status" popover="manual" hidden></div>
 
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="js/app.js"></script>

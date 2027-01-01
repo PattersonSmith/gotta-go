@@ -58,6 +58,8 @@ const LIKELY = {
 const KEYS = ['amenity', 'shop', 'tourism', 'highway', 'leisure', 'railway'];
 
 export const FILTERS = [
+  { id: 'best', label: 'Best rated', plus: true },
+  { id: 'plus', label: 'Plus spots', plus: true },
   { id: 'favorite', label: 'Favorites' },
   { id: 'public', label: 'Public only' },
   { id: 'open', label: 'Open now' },
@@ -152,13 +154,15 @@ export function rank(places, pos, filters, now) {
   const unsure = [];
   for (const place of places) {
     const p = { ...place, meters: distance(pos, place), open: isOpen(place.hours, now) };
+    if (filters.best && !(p.best >= 0)) continue;
+    if (filters.plus && !p.plus) continue;
     if (filters.favorite && !p.favorite) continue;
     if (filters.public && p.kind !== 'public') continue;
     const facts = ['open', 'free', 'wheelchair', 'changing'].filter((f) => filters[f]).map((f) => p[f]);
     if (facts.includes(false)) continue;
     (facts.includes(null) ? unsure : match).push(p);
   }
-  const order = (a, b) => (a.open === false) - (b.open === false) || a.meters - b.meters;
+  const order = (a, b) => (a.open === false) - (b.open === false) || (filters.best ? a.best - b.best : 0) || a.meters - b.meters;
   return { match: match.sort(order), unsure: unsure.sort(order) };
 }
 

@@ -81,7 +81,7 @@ const checks = {
     const list = await page.textContent('#list');
     assert.match(list, /My gym/);
     assert.match(list, /Show 1 hidden/);
-    await page.evaluate(() => document.querySelector('#filters button').click());
+    await page.evaluate(() => document.querySelectorAll('#filters button')[1].click());
     assert.equal(await page.locator('.row').count(), 1);
     assert.equal(await page.textContent('.card h2'), 'Public restroom');
     assert.deepEqual(errors, []);

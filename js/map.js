@@ -59,12 +59,15 @@ export const icon = (id) => {
   return svg;
 };
 
-export function createMap(pos, { geojson, onPick }) {
+export function createMap(pos, { geojson, onPick, tint = () => ({}) }) {
   const lib = window.maplibregl;
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const wide = matchMedia('(min-width: 760px)');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const style = () => buildStyle((document.documentElement.dataset.theme ?? (dark.matches ? 'dark' : 'light')) === 'dark' ? DARK : LIGHT, geojson);
+  const style = () => {
+    const night = (document.documentElement.dataset.theme ?? (dark.matches ? 'dark' : 'light')) === 'dark';
+    return buildStyle({ ...(night ? DARK : LIGHT), ...tint(night) }, geojson);
+  };
   const map = new lib.Map({
     container: 'map', style: style(), center: [pos.lon, pos.lat], zoom: 15, maxZoom: 19,
     attributionControl: false, dragRotate: false, pitchWithRotate: false, fadeDuration: 0,
@@ -97,6 +100,9 @@ export function createMap(pos, { geojson, onPick }) {
   return {
     /** The location under a point on the screen. */
     under: (x, y) => { const { lng, lat } = map.unproject([x, y]); return { lat, lon: lng }; },
+    restyle: () => map.setStyle(style()),
+    /** Zoomed out, for picking somewhere further away. */
+    wide: (p) => map.easeTo({ center: [p.lon, p.lat], zoom: 10, padding: center(), duration }),
     move: (p) => me.setLngLat([p.lon, p.lat]),
     recenter: (p) => map.easeTo({ center: [p.lon, p.lat], zoom: 16, padding: center(), duration }),
     /** Bring you and the given places into view. */

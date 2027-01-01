@@ -1,7 +1,14 @@
 const COLORS = ['#ffffff', '#ff6f91', '#ffd45e', '#0c4044', '#8fd3d0'];
 
+const SHAPES = {
+  paper: (c, s) => c.fillRect(-s / 2, -s / 2, s, s),
+  bubbles(c, s) { c.beginPath(); c.arc(0, 0, s * 0.7, 0, 7); c.globalAlpha = 0.75; c.fill(); },
+  hearts(c, s) { c.beginPath(); c.moveTo(0, s * 0.8); c.bezierCurveTo(-s * 1.5, -s * 0.3, -s * 0.5, -s * 1.1, 0, -s * 0.35); c.bezierCurveTo(s * 0.5, -s * 1.1, s * 1.5, -s * 0.3, 0, s * 0.8); c.fill(); },
+  stars(c, s) { c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.42 : s; c.lineTo(r * Math.sin(i * Math.PI / 5), -r * Math.cos(i * Math.PI / 5)); } c.fill(); },
+};
+
 /** One burst of confetti and squares of toilet paper. */
-export function confetti(canvas) {
+export function confetti(canvas, style = 'paper') {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const scale = Math.min(devicePixelRatio || 1, 2);
   const w = (canvas.width = canvas.clientWidth * scale);
@@ -34,7 +41,7 @@ export function confetti(canvas) {
       ctx.rotate(b.spin);
       ctx.scale(1, Math.cos(b.spin * 1.7));
       ctx.fillStyle = b.color;
-      ctx.fillRect(-b.size / 2, -b.size / 2, b.size, b.size);
+      SHAPES[style](ctx, b.size);
       ctx.restore();
     }
     requestAnimationFrame(frame);

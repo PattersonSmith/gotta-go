@@ -69,7 +69,8 @@ export function toast(text, undo) {
     box.append(b);
   }
   box.hidden = true;
-  void box.offsetWidth; // restart the entrance
+  box.hidePopover?.();
+  box.showPopover?.(); // above any open window
   box.hidden = false;
   clearTimeout(timer);
   timer = setTimeout(() => { box.hidden = true; }, 6000);

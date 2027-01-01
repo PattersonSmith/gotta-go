@@ -44,3 +44,13 @@ Favorites, hidden places, notes and bathrooms you add are saved only on your pho
 Cleanliness ratings are kept in a Supabase project, set in `js/config.js`. Nobody signs in. Each phone makes up a random secret, and the database stores only a scrambled copy of it, to allow one rating per phone per place. The key in `js/config.js` is meant to be public: all it can do is read averages and add a rating. `supabase/migrations` has the setup.
 
 Free Supabase projects pause after about a week without use. If ratings stop appearing, restore the project at https://supabase.com/dashboard. The rest of the app keeps working meanwhile.
+
+## Gotta Go Plus
+
+$5.99 a month. `supabase/migrations/20270101010000_plus.sql` is the lock: members' places only leave the database for an active code. `supabase/functions` has the two payment functions.
+
+- **To sell it:** set the Supabase secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, and point a Stripe webhook at `/functions/v1/stripe-webhook`. Live Stripe keys are refused until `PLUS_LIVE` is set to `yes`. Set `APP_URL` when the app moves; GitHub Pages doesn't allow paid apps.
+- **To approve a secret spot:** check it, then turn on `approved` in `private.secret_spots`.
+- **To refresh official places:** `tools/official-restrooms.py` writes the list to import into `private.official_places`.
+
+Test the lock with `tests/database.sh` (needs Postgres 16).

@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
 
 /** The full-screen "follow the arrow" view. */
-export function createGuide({ imperial, demo, onClose, onNext }) {
+export function createGuide({ imperial, demo, onClose, onNext, confettiStyle }) {
   const dialog = $('guide');
   let target = null;
   let pos = null;
@@ -108,12 +108,12 @@ export function createGuide({ imperial, demo, onClose, onNext }) {
     showMine('arrived-mine', place);
     $('done').focus();
     navigator.vibrate?.([60, 60, 120]);
-    confetti($('confetti'));
+    confetti($('confetti'), confettiStyle());
   }
 
   function showMine(id, place) {
-    $(id).textContent = place.myNote ? `Your note: ${place.myNote}` : '';
-    $(id).hidden = !place.myNote;
+    $(id).textContent = place.myNote ? `Your note: ${place.myNote}` : place.tip || '';
+    $(id).hidden = !(place.myNote || place.tip);
   }
 
   const link = (text, href) => {

@@ -68,6 +68,7 @@ function sampleRatings() {
   return {
     enabled: true,
     shareable: (id) => id.startsWith('node/'),
+    learn() {},
     load: async () => true,
     get: (id) => { const v = known.get(id); return v ? { average: v[0] / v[1], count: v[1] } : null; },
     async rate(id, stars) {
@@ -78,6 +79,26 @@ function sampleRatings() {
   };
 }
 
+/** A pretend membership with two made-up members' places. */
+function samplePlus() {
+  let member = false;
+  const spot = (id, kind, name, x, y, note = '') => ({ id, kind, name, lon: at(x, y)[0], lat: at(x, y)[1], wheelchair: kind === 'secret' ? null : true, changing: null, hours: kind === 'secret' ? null : '24/7', seasonal: false, note });
+  const spots = [spot('spot/1', 'secret', 'Hotel lobby, second floor', 30, -75, 'Past the elevators, on the left'), spot('official/1', 'nyc', 'Canal Plaza Restroom', -190, 60)];
+  spots[1].kind = 'sample';
+  return {
+    get member() { return member; }, code: null, status: 'tester', until: null,
+    refresh: async () => member,
+    async use() { return false; },
+    async buy() { member = true; return null; },
+    manage: async () => null,
+    places: async () => spots,
+    rescue: async () => spots,
+    best: async () => [['node/0', 4.6, 5], ['node/1', 4.5, 2]].map(([place, average, count]) => ({ place, average, count })),
+    async share() {},
+    async report() {},
+  };
+}
+
 export function createDemo() {
   const elements = SPOTS.map(([x, y, tags], id) => ({ type: 'node', id, lon: at(x, y)[0], lat: at(x, y)[1], tags }));
   let pos = { ...HOME, accuracy: 5 };
@@ -85,6 +106,7 @@ export function createDemo() {
   return {
     geojson: neighborhood(),
     ratings: sampleRatings(),
+    plus: samplePlus(),
     async fetchPlaces() {
       await new Promise((r) => setTimeout(r, 1800));
       return { places: parsePlaces({ elements }), detailed: true };
